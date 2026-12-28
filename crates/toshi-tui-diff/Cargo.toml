@@ -1,0 +1,25 @@
+[package]
+name = "toshi-tui-diff"
+version = "0.1.0"
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+authors.workspace = true
+repository.workspace = true
+description = "Split and unified Ratatui diff overlay, inline intra-line diffing, and hunk counters"
+readme = "README.md"
+keywords = ["tui", "ratatui", "diff", "patch", "terminal"]
+categories = ["command-line-interface", "development-tools"]
+autotests = false
+
+[dependencies]
+crossterm = { workspace = true }
+ratatui-core = { workspace = true }
+similar = { workspace = true }
+toshi-markdown = { workspace = true }
+toshi-patch = { workspace = true }
+toshi-text-sanitize = { workspace = true }
+unicode-width = { workspace = true }
+
+[lints]
+workspace = true
