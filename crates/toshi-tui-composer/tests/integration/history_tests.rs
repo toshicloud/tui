@@ -149,3 +149,32 @@ fn looks_like_secret_allows_english_basic_phrases_and_catches_real_basic_credent
         );
     }
 }
+
+#[test]
+fn quoted_passphrase_is_rejected_by_secret_filter_push_and_save_file() {
+    let secret = r#"{"password":"correct horse battery staple"}"#;
+    assert!(looks_like_secret(secret));
+    assert!(looks_like_secret("password='horse battery staple'"));
+    assert!(looks_like_secret(r#"password="a\"b cdefg""#));
+    assert!(looks_like_secret("password=\"unclosed secret phrase\nnext"));
+    // Placeholders and short quoted values stay allowed.
+    assert!(!looks_like_secret(r#"{"password":"$DB_PASSWORD"}"#));
+    assert!(!looks_like_secret(r#"{"password":"<secret>"}"#));
+    assert!(!looks_like_secret(r#"{"password":"short"}"#));
+
+    let path = std::env::temp_dir().join(format!(
+        "toshi-tui-composer-f1-{}.jsonl",
+        std::process::id()
+    ));
+    let _ = fs::remove_file(&path);
+    let mut h = History::new();
+    h.push("ordinary prompt");
+    h.push(secret);
+    assert_eq!(h.entries(), ["ordinary prompt"]);
+    h.save_file(&path).unwrap();
+    let raw = fs::read_to_string(&path).unwrap();
+    assert!(!raw.contains("correct horse battery staple"));
+    let reloaded = History::load_file(&path);
+    assert_eq!(reloaded.entries(), ["ordinary prompt"]);
+    let _ = fs::remove_file(&path);
+}

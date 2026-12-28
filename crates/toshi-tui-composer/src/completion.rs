@@ -213,15 +213,17 @@ impl CompletionPopup {
 
         let total = self.items.len();
         let window = total.min(MAX_VISIBLE_ROWS);
-        let start = if self.selected >= window {
-            self.selected + 1 - window
+        let selected = self.selected.min(total - 1);
+        let start = if selected >= window {
+            selected + 1 - window
         } else {
             0
         };
+        let end = (start + window).min(total);
 
         // Compute label column width for neat alignment in slash mode.
         let label_col = match self.kind {
-            CompletionKind::Slash => self.items[start..start + window]
+            CompletionKind::Slash => self.items[start..end]
                 .iter()
                 .map(|it| str_width(&it.label))
                 .max()
@@ -231,7 +233,7 @@ impl CompletionPopup {
         };
 
         for (offset, item) in self.items.iter().enumerate().skip(start).take(window) {
-            let is_sel = offset == self.selected;
+            let is_sel = offset == selected;
             let row_style = if is_sel {
                 palette.selected
             } else {
@@ -291,10 +293,7 @@ impl CompletionPopup {
 
         if total > window {
             out.push(Line::styled(
-                truncate(
-                    &format!("   … {}/{} matches", self.selected + 1, total),
-                    width,
-                ),
+                truncate(&format!("   … {}/{} matches", selected + 1, total), width),
                 palette.muted,
             ));
         }

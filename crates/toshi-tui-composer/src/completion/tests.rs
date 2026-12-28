@@ -277,3 +277,22 @@ fn git_ls_files_lists_tracked_and_untracked_files_in_repo_and_linked_worktree() 
     fs::write(worktree.join("wt-new.txt"), "x").unwrap();
     assert_eq!(git_ls_files(&worktree), Some(expected("wt-new.txt")));
 }
+
+#[test]
+fn popup_lines_clamps_stale_selected_index_without_panicking() {
+    let cmds = vec![
+        CommandEntry::new("mode", "Switch mode"),
+        CommandEntry::new("model", "Choose model"),
+    ];
+    let popup = CompletionPopup {
+        kind: CompletionKind::Slash,
+        trigger_start: 0,
+        trigger_end: 1,
+        query: String::new(),
+        items: rank_commands("", &cmds),
+        selected: 7,
+    };
+    let rendered = popup.lines(80);
+    assert_eq!(rendered.len(), 3);
+    assert!(rendered[2].to_string().starts_with(" ▸ /model"));
+}

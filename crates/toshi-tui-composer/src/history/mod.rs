@@ -114,13 +114,34 @@ pub fn looks_like_secret(text: &str) -> bool {
                 else {
                     continue;
                 };
-                let val = after_sep
-                    .trim_start_matches(['"', '\'', ' ', '\t'])
-                    .split(|c: char| {
-                        c.is_whitespace() || matches!(c, '"' | '\'' | ';' | ',' | '}' | ']')
-                    })
-                    .next()
-                    .unwrap_or("");
+                let after_sep_trimmed = after_sep.trim_start_matches([' ', '\t']);
+                let val = if let Some(quote @ ('"' | '\'')) = after_sep_trimmed.chars().next() {
+                    let rest = &after_sep_trimmed[quote.len_utf8()..];
+                    let mut end = rest.len();
+                    let mut escaped = false;
+                    for (offset, ch) in rest.char_indices() {
+                        if escaped {
+                            escaped = false;
+                            continue;
+                        }
+                        if ch == '\\' {
+                            escaped = true;
+                            continue;
+                        }
+                        if ch == quote || ch == '\n' || ch == '\r' {
+                            end = offset;
+                            break;
+                        }
+                    }
+                    &rest[..end]
+                } else {
+                    after_sep_trimmed
+                        .split(|c: char| {
+                            c.is_whitespace() || matches!(c, '"' | '\'' | ';' | ',' | '}' | ']')
+                        })
+                        .next()
+                        .unwrap_or("")
+                };
                 if val.len() >= 8 && !val.starts_with('$') && !val.starts_with('<') {
                     return true;
                 }
