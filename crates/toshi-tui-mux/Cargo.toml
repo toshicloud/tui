@@ -1,0 +1,28 @@
+[package]
+name = "toshi-tui-mux"
+version = "0.1.0"
+description = "N-ary split-tree pane layout, tab bar, pane chrome and chorded multiplexer keymaps for ratatui-core"
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+authors.workspace = true
+repository.workspace = true
+readme = "README.md"
+keywords = ["tui", "ratatui", "mux", "split-pane", "keymap"]
+categories = ["command-line-interface"]
+autotests = false
+
+[lints]
+workspace = true
+
+[dependencies]
+crossterm.workspace = true
+ratatui-core.workspace = true
+serde.workspace = true
+serde_json.workspace = true
+toshi-text-sanitize.workspace = true
+unicode-width.workspace = true
+
+[[test]]
+name = "integration"
+path = "tests/integration.rs"
