@@ -1,0 +1,26 @@
+[package]
+name = "toshi-ratatui-export"
+version = "0.1.0"
+description = "Export ratatui-core buffers as SVG, HTML, JSON, ANSI or plain text, and audit their contrast and layout"
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+authors.workspace = true
+repository.workspace = true
+readme = "README.md"
+keywords = ["tui", "ratatui", "svg", "ansi", "screenshot"]
+categories = ["command-line-interface", "rendering"]
+autotests = false
+
+[[test]]
+name = "integration"
+path = "tests/integration.rs"
+
+[dependencies]
+ratatui-core = { workspace = true }
+serde = { workspace = true }
+serde_json = { workspace = true }
+unicode-width = { workspace = true }
+
+[lints]
+workspace = true
