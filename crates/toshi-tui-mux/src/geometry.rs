@@ -537,7 +537,8 @@ impl TabNode {
         true
     }
 
-    /// Makes `id` the focused pane, raising it in its stack.
+    /// Makes `id` the focused pane, raising it in its stack. The focused pane is always visible: a zoom on
+    /// another pane moves to `id` when both share a stack, and ends otherwise.
     pub fn focus(&mut self, id: PaneId) -> bool {
         let Some(leaf) = self.root.find_leaf_mut(id) else {
             return false;
@@ -545,6 +546,7 @@ impl TabNode {
         if let Some(idx) = leaf.stack.iter().position(|p| *p == id) {
             leaf.active_stack_idx = idx;
         }
+        self.zoomed = self.zoomed.filter(|z| leaf.contains(*z)).map(|_| id);
         self.focused = id;
         true
     }
@@ -619,7 +621,7 @@ impl TabNode {
         delta.is_finite() && self.root.resize_at(target, dir, delta) == Some(true)
     }
 
-    /// Adds `stacked_pane` on top of `target`'s stack and focuses it.
+    /// Adds `stacked_pane` on top of `target`'s stack and focuses it, as [`Self::focus`] does.
     pub fn stack_push(&mut self, target: PaneId, stacked_pane: PaneId) -> bool {
         if self.pane_ids().contains(&stacked_pane) {
             return false;
@@ -627,14 +629,8 @@ impl TabNode {
         let Some(leaf) = self.root.find_leaf_mut(target) else {
             return false;
         };
-        let old = leaf.active_pane();
         leaf.stack.push(stacked_pane);
-        leaf.active_stack_idx = leaf.stack.len() - 1;
-        if self.zoomed == Some(old) {
-            self.zoomed = Some(stacked_pane);
-        }
-        self.focused = stacked_pane;
-        true
+        self.focus(stacked_pane)
     }
 
     /// Shows the stack member `delta` places after the visible one of `target`'s stack, wrapping around.

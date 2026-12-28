@@ -305,3 +305,51 @@ fn unbinding_open_keymap_help_disables_alt_question_and_hides_help_row() {
         );
     }
 }
+
+#[test]
+fn sticky_mode_keys_have_no_free_second_key() {
+    let claims = |preset, spec: &str| {
+        let chords = parse_sequence(spec, None).expect("a valid spec");
+        MuxKeyRouter::new(preset, true).claims(&chords)
+    };
+    for spec in ["ctrl+p q", "ctrl+t q", "ctrl+n q", "ctrl+g q", "ctrl+] q"] {
+        assert!(claims(Z, spec), "{spec}");
+    }
+    assert!(!claims(Z, "ctrl+x q"), "an armed prefix has free keys");
+    for preset in [MuxPreset::Leader, MuxPreset::Tmux] {
+        assert!(!claims(preset, "ctrl+p q"), "{preset:?} has no pane mode");
+    }
+}
+
+#[test]
+fn a_sequence_on_a_sticky_mode_key_keeps_the_mode_working() {
+    let mut router = MuxKeyRouter::new(Z, true);
+    let config = json!({ "mux.new_tab": ["ctrl+p q"], "mux.close_tab": ["ctrl+n q"] });
+    router.set_overrides(overrides(&config));
+
+    assert_eq!(
+        router.handle(ctrl('p')),
+        MuxKeyOutcome::ModeChanged(MuxKeyMode::Pane)
+    );
+    assert!(router.has_pending_sequence_match(ch('q')));
+    assert_eq!(router.handle(ch('q')), cmd(MuxCommand::NewTab));
+    assert_eq!(router.mode(), NORMAL);
+
+    router.handle(ctrl('p'));
+    assert_eq!(router.handle(ch('r')), cmd(MuxCommand::SplitRight));
+    assert_eq!(router.mode(), NORMAL);
+
+    // The mode stays sticky, and only the key right after its own completes the sequence.
+    router.handle(ctrl('p'));
+    assert_eq!(router.handle(ch('h')), cmd(MuxCommand::FocusLeft));
+    assert_eq!(router.mode(), MuxKeyMode::Pane);
+    assert_eq!(router.handle(ch('q')), PASS);
+
+    router.handle(ctrl('n'));
+    assert_eq!(router.handle(ch('l')), cmd(MuxCommand::ResizeRight));
+    assert_eq!(router.mode(), MuxKeyMode::Resize);
+    assert_eq!(
+        router.handle(KeyEvent::new(KeyCode::Esc, KeyModifiers::NONE)),
+        MuxKeyOutcome::ModeChanged(NORMAL)
+    );
+}

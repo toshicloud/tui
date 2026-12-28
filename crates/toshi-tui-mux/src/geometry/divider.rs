@@ -59,18 +59,12 @@ impl PaneNode {
 }
 
 impl TabNode {
-    /// Shows member `stack_idx` of the stack holding `target` and focuses it; a zoomed stack stays zoomed on
-    /// the new member. `None` when `target` is in no stack here or the stack has no such member.
+    /// Shows member `stack_idx` of the stack holding `target` and focuses it, as [`Self::focus`] does: a zoomed
+    /// stack stays zoomed on the new member. `None` when `target` is in no stack here or the stack has no such member.
     pub fn stack_select(&mut self, target: PaneId, stack_idx: usize) -> Option<PaneId> {
         let leaf = self.root.find_leaf_mut(target)?;
         let new = *leaf.stack.get(stack_idx)?;
-        let old = leaf.active_pane();
-        leaf.active_stack_idx = stack_idx;
-        self.focused = new;
-        if self.zoomed == Some(old) {
-            self.zoomed = Some(new);
-        }
-        Some(new)
+        self.focus(new).then_some(new)
     }
 }
 

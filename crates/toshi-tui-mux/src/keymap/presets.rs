@@ -309,7 +309,7 @@ impl MuxKeyRouter {
         };
     }
 
-    /// True when an armed prefix chord plus `event` matches an explicit 2-chord user override or
+    /// True when the pending first chord plus `event` matches an explicit 2-chord user override or
     /// plugin binding.
     pub fn has_pending_sequence_match(&self, event: KeyEvent) -> bool {
         let Some(first) = self.pending_chord else {
@@ -338,7 +338,8 @@ impl MuxKeyRouter {
     }
 
     /// Route one key through the user overrides, the plugin bindings, the active preset's built-in table and
-    /// the app's own commands, in that order.
+    /// the app's own commands, in that order. A sequence that starts with a sticky mode's key enters that
+    /// mode; a second key that does not complete the sequence means what it always means there.
     pub fn handle(&mut self, event: KeyEvent) -> MuxKeyOutcome {
         if event.kind == KeyEventKind::Release {
             return MuxKeyOutcome::PassThrough;
@@ -358,9 +359,7 @@ impl MuxKeyRouter {
         if self.mode == MuxKeyMode::Locked {
             return MuxKeyOutcome::PassThrough;
         }
-        if self.mode == MuxKeyMode::PrefixArmed
-            && let Some(first) = self.pending_chord.take()
-        {
+        if let Some(first) = self.pending_chord.take() {
             if key.is_plain(KeyCode::Esc) {
                 self.mode = MuxKeyMode::Normal;
                 return MuxKeyOutcome::ModeChanged(MuxKeyMode::Normal);
@@ -374,7 +373,7 @@ impl MuxKeyRouter {
                 self.mode = MuxKeyMode::Normal;
                 return outcome;
             }
-            if !is_preset_leader(self.preset, first) {
+            if self.mode == MuxKeyMode::PrefixArmed && !is_preset_leader(self.preset, first) {
                 self.mode = MuxKeyMode::Normal;
                 return MuxKeyOutcome::PassThrough;
             }
@@ -387,8 +386,11 @@ impl MuxKeyRouter {
             }
             if self.overrides.has_prefix(chord) || self.has_plugin_prefix(chord) {
                 self.pending_chord = Some(chord);
-                self.mode = MuxKeyMode::PrefixArmed;
-                return MuxKeyOutcome::ModeChanged(MuxKeyMode::PrefixArmed);
+                self.mode = match self.route_with_custom(self.mode, event) {
+                    (_, MuxKeyOutcome::ModeChanged(mode)) => mode,
+                    _ => MuxKeyMode::PrefixArmed,
+                };
+                return MuxKeyOutcome::ModeChanged(self.mode);
             }
         }
         let (mode, outcome) = self.route_with_custom(self.mode, event);
@@ -411,11 +413,13 @@ impl MuxKeyRouter {
         if routed.1 != MuxKeyOutcome::PassThrough || event.kind == KeyEventKind::Release {
             return routed;
         }
-        let mut key = Key::of(&event);
+        let mut key = exact_key(event);
         match mode {
             MuxKeyMode::Locked => return routed,
             MuxKeyMode::Normal if !self.direct_alt => return routed,
-            MuxKeyMode::Normal if key.mods == Mods::Alt => key.code = alt_layer_code(key, event),
+            MuxKeyMode::Normal if key.1 == KeyModifiers::ALT => {
+                key.0 = alt_layer_code(event);
+            }
             _ => {}
         }
         self.custom_actions
@@ -423,7 +427,7 @@ impl MuxKeyRouter {
             .find(|action| {
                 action.keys.iter().any(|bound| {
                     (bound.preset, bound.mode) == (self.preset, mode)
-                        && Key::of(&bound.event()) == key
+                        && exact_key(bound.event()) == key
                 })
             })
             .map_or(routed, |action| done(action.command()))
@@ -480,7 +484,7 @@ enum Mods {
 }
 
 /// A key as the router reads it.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+#[derive(Clone, Copy, Debug)]
 struct Key {
     code: KeyCode,
     mods: Mods,
@@ -488,17 +492,13 @@ struct Key {
 
 impl Key {
     fn of(event: &KeyEvent) -> Self {
-        let mut modifiers = event.modifiers;
-        if matches!(event.code, KeyCode::Char(_)) {
-            modifiers.remove(KeyModifiers::SHIFT);
-        }
+        let (code, modifiers) = exact_key(*event);
         let mods = match modifiers {
             KeyModifiers::NONE => Mods::Plain,
             KeyModifiers::CONTROL => Mods::Ctrl,
             KeyModifiers::ALT => Mods::Alt,
             _ => Mods::Other,
         };
-        let code = event.code;
         Self { code, mods }
     }
 
@@ -529,6 +529,15 @@ impl Key {
     fn is_plain(self, code: KeyCode) -> bool {
         self.code == code && self.mods == Mods::Plain
     }
+}
+
+/// A key and all its modifiers, with `shift` dropped from a character (its case carries it).
+fn exact_key(event: KeyEvent) -> (KeyCode, KeyModifiers) {
+    let mut modifiers = event.modifiers;
+    if matches!(event.code, KeyCode::Char(_)) {
+        modifiers.remove(KeyModifiers::SHIFT);
+    }
+    (event.code, modifiers)
 }
 
 /// Whether `chord` is the preset's built-in leader (`ctrl+x`/`ctrl+b` or `ctrl+space`).
@@ -679,8 +688,8 @@ fn normal_key(preset: MuxPreset, direct_alt: bool, key: Key, event: KeyEvent) ->
 }
 
 /// The key of an `alt+*` press, whichever way the terminal reports a shifted or Option-composed one.
-fn alt_layer_code(key: Key, event: KeyEvent) -> KeyCode {
-    match key.code {
+fn alt_layer_code(event: KeyEvent) -> KeyCode {
+    match event.code {
         KeyCode::Char('\\') if event.modifiers.contains(KeyModifiers::SHIFT) => KeyCode::Char('|'),
         KeyCode::Char('=') if event.modifiers.contains(KeyModifiers::SHIFT) => KeyCode::Char('+'),
         KeyCode::Char(c) => KeyCode::Char(normalize_macos_alt_mux_char(c)),
@@ -693,7 +702,7 @@ fn direct_alt_key(key: Key, event: KeyEvent) -> Option<MuxCommand> {
     if key.mods != Mods::Alt {
         return None;
     }
-    let code = alt_layer_code(key, event);
+    let code = alt_layer_code(event);
     if let Some(command) = direction(code, DIRECT_FOCUS) {
         return Some(command);
     }

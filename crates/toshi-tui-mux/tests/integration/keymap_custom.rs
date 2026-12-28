@@ -193,3 +193,39 @@ fn claims_cover_built_in_and_app_keys() {
     assert!(!router(MuxPreset::Zellij, false).claims(&sequence("alt+i")));
     assert!(!with_app.claims(&[]));
 }
+
+#[test]
+fn an_app_key_matches_its_exact_modifiers() {
+    let (control, alt, sup) = (
+        KeyModifiers::CONTROL,
+        KeyModifiers::ALT,
+        KeyModifiers::SUPER,
+    );
+    for mode in [MuxKeyMode::Normal, MuxKeyMode::PrefixArmed] {
+        let action = MuxCustomAction::new("notes", "Toggle the notes").bind(
+            MuxPreset::Zellij,
+            mode,
+            KeyCode::Char('i'),
+            control | alt,
+        );
+        for (modifiers, want) in [
+            (control | alt, custom("notes")),
+            (control | alt | KeyModifiers::SHIFT, custom("notes")),
+            (sup, PASS),
+            (control | sup, PASS),
+            (control | alt | sup, PASS),
+            (alt, PASS),
+        ] {
+            let mut router = MuxKeyRouter::new(MuxPreset::Zellij, true)
+                .with_custom_actions(vec![action.clone()]);
+            if mode == MuxKeyMode::PrefixArmed {
+                router.handle(ctrl('x'));
+            }
+            assert_eq!(
+                router.handle(key('i', modifiers)),
+                want,
+                "{mode:?} {modifiers:?}"
+            );
+        }
+    }
+}

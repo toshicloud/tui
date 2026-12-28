@@ -166,7 +166,8 @@ impl MuxKeyRouter {
     }
 
     /// Whether `chords` (1 or 2 chords) collides with a built-in binding of the active preset or a key of
-    /// the app's own commands. User overrides are not consulted.
+    /// the app's own commands. A sticky mode's key is taken together with everything after it; only an armed
+    /// prefix has free second keys. User overrides are not consulted.
     pub fn claims(&self, chords: &[Chord]) -> bool {
         let Some(&first) = chords.first() else {
             return false;
@@ -178,11 +179,11 @@ impl MuxKeyRouter {
         match chords {
             [_] => outcome != MuxKeyOutcome::PassThrough,
             [_, second] => match outcome {
-                MuxKeyOutcome::ModeChanged(_) => {
+                MuxKeyOutcome::PassThrough => false,
+                MuxKeyOutcome::ModeChanged(MuxKeyMode::PrefixArmed) => {
                     press(mode, *second).1 != MuxKeyOutcome::PassThrough
                 }
-                MuxKeyOutcome::Command(_) | MuxKeyOutcome::PluginAction { .. } => true,
-                MuxKeyOutcome::PassThrough => false,
+                _ => true,
             },
             _ => true,
         }
